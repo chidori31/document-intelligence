@@ -1,0 +1,9 @@
+*
+!Dockerfile.ocr
+!Dockerfile.parser
+!requirements.txt
+!constraints-py313-linux.txt
+!uploads.py
+!readers.py
+!ocr.py
+!parser_worker.py

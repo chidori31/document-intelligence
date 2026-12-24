@@ -1,0 +1,1 @@
+{"name":"document-intelligence-browser","private":true,"scripts":{"test":"node trust.mjs"},"devDependencies":{"playwright":"1.58.2"}}

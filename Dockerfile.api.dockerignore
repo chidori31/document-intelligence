@@ -1,0 +1,17 @@
+*
+!requirements.txt
+!constraints-py313-linux.txt
+!api.py
+!deadlines.py
+!facts.py
+!index_cache.py
+!isolated.py
+!ledgers.py
+!offers.py
+!privacy.py
+!readers.py
+!saved_sets.py
+!search.py
+!trust.py
+!uploads.py
+!workspace.html

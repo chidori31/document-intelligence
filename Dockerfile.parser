@@ -1,0 +1,9 @@
+FROM python:3.13-slim
+RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-rus tesseract-ocr-eng && rm -rf /var/lib/apt/lists/*
+WORKDIR /parser
+COPY requirements.txt constraints-py313-linux.txt ./
+RUN pip install --no-cache-dir -r requirements.txt -c constraints-py313-linux.txt && pip check
+COPY uploads.py readers.py ocr.py parser_worker.py ./
+USER 65534:65534
+ENV OMP_THREAD_LIMIT=1 PYTHONDONTWRITEBYTECODE=1
+ENTRYPOINT ["python","-B","parser_worker.py"]

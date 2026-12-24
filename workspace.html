@@ -1,0 +1,689 @@
+<!doctype html>
+<html lang="ru">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <title>Читальный зал · Document Intelligence</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f8f6f0;
+      color: #242c27;
+      font:
+        16px/1.48 system-ui,
+        sans-serif;
+    }
+    main {
+      width: min(1120px, 92%);
+      margin: auto;
+    }
+    header,
+    form,
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+    header {
+      justify-content: space-between;
+      border-bottom: 1px solid #999e90;
+      padding: 20px 0;
+    }
+    header b {
+      font: bold 22px Georgia;
+      color: #185446;
+    }
+    h1,
+    h2 {
+      font: normal clamp(30px, 4vw, 48px)/1.1 Georgia;
+      margin: 38px 0 18px;
+    }
+    h2 {
+      font-size: 25px;
+      margin: 0 0 16px;
+    }
+    select,
+    button,
+    input {
+      font: inherit;
+      border: 1px solid #788179;
+      border-radius: 4px;
+      padding: 10px 14px;
+      max-width: 100%;
+      min-width: 0;
+    }
+    button {
+      color: white;
+      background: #185446;
+      cursor: pointer;
+      border-color: #185446;
+    }
+    button:hover {
+      background: #123a30;
+    }
+    button:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+    input {
+      background: #fff;
+    }
+    input:focus-visible,
+    button:focus-visible {
+      outline: 3px solid #d28526;
+      outline-offset: 3px;
+    }
+    #question {
+      flex: 1 1 400px;
+    }
+    section {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+      gap: 5%;
+      margin-top: 30px;
+    }
+    article,
+    aside {
+      border-top: 2px solid #415344;
+      padding-top: 18px;
+      overflow-wrap: anywhere;
+      min-width: 0;
+    }
+    #list {
+      max-height: 450px;
+      overflow: auto;
+    }
+    #list label {
+      display: block;
+      border-bottom: 1px solid #dddcd2;
+      padding: 10px 2px;
+    }
+    #list input {
+      accent-color: #185446;
+    }
+    #list input:checked + span {
+      font-weight: bold;
+    }
+    .plain {
+      background: transparent;
+      color: #185446;
+      padding: 6px 10px;
+    }
+    .plain:hover {
+      background: #dce7dc;
+    }
+    #result button {
+      text-align: left;
+      overflow-wrap: anywhere;
+      margin: 4px 0;
+    }
+    #note {
+      min-height: 24px;
+      color: #77421c;
+    }
+    dialog {
+      border: 1px solid #788179;
+      max-width: min(90vw, 640px);
+      overflow-wrap: anywhere;
+      padding: 24px;
+    }
+    dialog::backdrop {
+      background: #16292077;
+    }
+    #text {
+      white-space: pre-wrap;
+    }
+    small {
+      color: #536054;
+    }
+    #list,
+    .row {
+      margin-bottom: 16px;
+    }
+    @media (max-width: 720px) {
+      section {
+        display: block;
+      }
+      aside {
+        margin-top: 32px;
+      }
+      form {
+        width: 100%;
+      }
+      input {
+        width: 100%;
+      }
+      input[type="checkbox"] {
+        width: auto;
+      }
+      h1 {
+        margin-top: 24px;
+      }
+      main {
+        padding-bottom: 32px;
+      }
+    }
+    #history {
+      margin: 28px 0;
+      padding-top: 16px;
+      border-top: 1px solid #bbbeb6;
+    }
+    #history summary {
+      cursor: pointer;
+      font: 22px Georgia;
+    }
+    #recent button {
+      display: block;
+      text-align: left;
+      overflow-wrap: anywhere;
+      border: none;
+      text-decoration: underline;
+      margin: 6px 0;
+      padding-left: 0;
+    }
+    #upload {
+      display: grid;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    #upload[hidden] {
+      display: none;
+    }
+    #file,
+    progress {
+      display: block;
+      width: 100%;
+      margin-top: 8px;
+    }
+    progress[hidden] {
+      display: none;
+    }
+    #issues {
+      color: #893a1f;
+    }
+    #sets {margin-bottom: 20px}
+    #sets select, #sets input {display:block; width:100%; margin:8px 0}
+    #sets button {margin:4px 0}
+    #sets small {display:block}
+  </style>
+  <main>
+    <header>
+      <b>Читальный зал</b>
+      <form id="login">
+        <input
+          type="password"
+          id="token"
+          autocomplete="off"
+          required
+          placeholder="Ключ коллекции"
+          aria-label="Ключ коллекции"
+        /><button>Открыть коллекцию</button>
+      </form>
+      <button id="leave" class="plain" hidden>Выйти</button>
+    </header>
+    <h1>Поиск по документам</h1>
+    <form id="ask">
+      <input
+        id="question"
+        required
+        maxlength="500"
+        placeholder="Какой аванс по проекту Маяк?"
+        aria-label="Вопрос"
+      /><button id="submit" disabled>Найти ответ</button>
+    </form>
+    <div role="status" id="note">Введите ключ, чтобы открыть документы.</div>
+    <section>
+      <article>
+        <div class="row">
+          <h2 id="heading">Ответ и источники</h2>
+          <button class="plain" id="save" hidden>Скачать JSON</button>
+        </div>
+        <div id="result">
+          Укажите один проект и условие договора. Нажмите на ссылку под ответом,
+          чтобы прочитать исходный фрагмент.
+        </div>
+        <details id="history" hidden>
+          <summary>Вопросы этой сессии</summary>
+          <small
+            >Выберите вопрос для повторного поиска в текущей коллекции.</small
+          >
+          <div id="recent"></div>
+          <button type="button" class="plain" id="forget">
+            Очистить список
+          </button>
+        </details>
+      </article>
+      <aside>
+        <div id="sets" hidden>
+          <label for="collection">Подборка для поиска</label>
+          <select id="collection"><option value="">Все доступные документы</option></select>
+          <form id="newSet" hidden>
+            <small>Отметьте от 1 до 100 документов ниже.</small>
+            <input id="setName" required maxlength="80" placeholder="Название подборки" aria-label="Название подборки">
+            <button type="submit" class="plain">Создать подборку</button>
+          </form>
+          <button type="button" class="plain" id="removeSet" hidden>Удалить подборку</button>
+        </div>
+        <h2 id="count">Документы</h2>
+        <div id="upload" hidden>
+          <label
+            >Добавить документы<input
+              type="file"
+              multiple
+              accept=".txt,.docx,.xlsx,.pdf"
+              id="file" /></label
+          ><button id="import">Загрузить</button
+          ><small id="formats">TXT до 1 МБ, DOCX, XLSX и PDF до 8 МБ</small
+          ><progress hidden id="progress"></progress>
+          <div id="issues" role="alert"></div>
+        </div>
+        <div id="list"></div>
+        <div class="row">
+          <button id="compare" class="plain" disabled>Сравнить сроки</button
+          ><button id="report" class="plain" disabled>Сводка XLSX</button>
+          <button id="offers" class="plain" disabled>Сравнить КП</button>
+        </div>
+        <small
+          >Сравнение охватывает коллекцию. Для сводки отметьте от 2 до 20
+          книг. Для сравнения КП выберите 2–20 документов.</small
+        >
+        <details><summary>Формат КП</summary>
+          <p>Текстовый файл или таблица DOCX. Одна строка на артикул, без дополнительных условий.</p>
+          <p>Артикул | Количество, шт | Цена за штуку с НДС, RUB</p>
+          <p>SKU-17 | 5 | 12,40</p>
+        </details>
+      </aside>
+    </section>
+  </main>
+  <dialog>
+    <h2 id="title"></h2>
+    <p id="text"></p>
+    <form method="dialog"><button>Закрыть</button></form>
+  </dialog>
+  <script>
+    const el = (id) => document.getElementById(id);
+    let key = "",
+      data,
+      controller;
+    const add = (parent, tag, text) => {
+      const node = document.createElement(tag);
+      node.textContent = text;
+      parent.append(node);
+      return node;
+    };
+    function reset() {
+      data = null;
+      el("result").replaceChildren();
+      el("save").hidden = true;
+    }
+    let activeSet = "", writable = false;
+    async function request(path, body, show, method) {
+      controller?.abort();
+      const current = (controller = new AbortController());
+      el("note").textContent = "Загрузка…";
+      try {
+        const res = await fetch(path, {
+          method: method || (body ? "POST" : "GET"),
+          signal: current.signal,
+          cache: "no-store",
+          headers: {
+            Authorization: "Bearer " + key,
+            ...(activeSet ? {"X-Collection": activeSet} : {}),
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(body),
+        });
+        if (!res.ok)
+          throw Error(
+            {
+              401: "Проверьте ключ коллекции.",
+              409: "Подборка с таким названием уже есть.",
+              422: "Проверьте формат документов и выбранные книги.",
+              404: "Подборка или фрагмент недоступны.",
+            }[res.status] || "Не удалось получить данные.",
+          );
+        const json = await res.json();
+        if (current.signal.aborted) return;
+        el("note").textContent = "";
+        show(json);
+      } catch (e) {
+        if (!current.signal.aborted) el("note").textContent = e.message;
+      }
+    }
+    const selected = () =>
+      Array.from(el("list").querySelectorAll("input:checked"), (i) => i.value);
+    function setControls() {
+      el("newSet").hidden = el("upload").hidden = !writable || !!activeSet;
+      el("removeSet").hidden = !writable || !activeSet;
+    }
+    function switchSet() {
+      activeSet = el("collection").value;
+      reset();
+      el("forget").click();
+      el("text").textContent = el("title").textContent = "";
+      el("issues").replaceChildren();
+      el("file").value = "";
+      el("heading").textContent = "Результат";
+      el("question").value = "";
+      el("list").replaceChildren();
+      el("count").textContent = "Документы";
+      el("offers").disabled = el("report").disabled = el("submit").disabled = el("compare").disabled = true;
+      setControls();
+      request("/documents", undefined, files => {
+        files.forEach(addDocument);
+        el("count").textContent = "Документы · " + files.length;
+        el("submit").disabled = el("compare").disabled = false;
+      });
+    }
+    el("collection").onchange = switchSet;
+    el("newSet").onsubmit = e => {
+      e.preventDefault();
+      const files = selected(), name = el("setName").value.trim();
+      if (!name || !files.length || files.length > 100) {
+        el("note").textContent = "Укажите название и отметьте от 1 до 100 файлов.";
+        return;
+      }
+      request("/collections", {name, files}, row => {
+        el("collection").add(new Option(row.name, row.id, false, true));
+        el("setName").value = "";
+        switchSet();
+      });
+    };
+    el("removeSet").onclick = () => {
+      if (!activeSet || !confirm("Удалить подборку? Документы сохранятся.")) return;
+      request("/collections/" + activeSet, undefined, () => {
+        el("collection").selectedOptions[0].remove();
+        el("collection").value = "";
+        switchSet();
+      }, "DELETE");
+    };
+    el("login").onsubmit = (e) => {
+      e.preventDefault();
+      key = el("token").value;
+      el("token").value = "";
+      request("/documents", undefined, (files) => {
+        el("login").hidden = true;
+        el("login").style.display = "none";
+        el("leave").hidden = false;
+        el("submit").disabled = el("compare").disabled = false;
+        el("count").textContent = "Документы · " + files.length;
+        files.forEach(addDocument);
+        el("question").focus();
+        fetch("/collections", {headers: {Authorization: "Bearer " + key}, cache: "no-store"})
+          .then(r => r.ok ? r.json() : Promise.reject())
+          .then(rows => {
+            for (const row of rows) el("collection").add(new Option(row.name, row.id));
+            el("sets").hidden = false;
+          })
+          .catch(() => {el("note").textContent = "Не удалось загрузить подборки.";});
+        fetch("/permissions", {
+          headers: { Authorization: "Bearer " + key },
+          cache: "no-store",
+        })
+          .then((r) => r.json())
+          .then((x) => {
+            writable = x.upload;
+            setControls();
+            if (x.ocr) {
+              el("file").accept = ".txt,.docx,.xlsx,.pdf,.png,.jpg,.jpeg";
+              el("formats").textContent += ". OCR для сканов PDF, PNG и JPEG.";
+            }
+          })
+          .catch(() => {});
+      });
+    };
+    function addDocument(f) {
+      const label = add(el("list"), "label", "");
+      const box = add(label, "input", "");
+      box.type = "checkbox";
+      box.value = f.file;
+      add(label, "span", f.file + " · " + f.count);
+    }
+    el("import").onclick = async () => {
+      deliveryQuestion = null;
+      const files = Array.from(el("file").files);
+      if (!files.length || files.length > 20) {
+        el("note").textContent = "Выберите от 1 до 20 файлов.";
+        return;
+      }
+      el("import").disabled = true;
+      el("collection").disabled = el("newSet").querySelector("button").disabled = true;
+      el("file").disabled = true;
+      el("issues").replaceChildren();
+      const progress = el("progress");
+      progress.hidden = false;
+      progress.max = files.length;
+      progress.value = 0;
+      let done = 0;
+      try {
+        for (const file of files) {
+          const kind = file.name.split(".").pop().toLowerCase();
+          el("note").textContent = "Индексирование · " + file.name;
+          try {
+            if (
+              !el("file")
+                .accept.split(",")
+                .includes("." + kind)
+            )
+              throw Error("Формат недоступен");
+            if (file.size > (kind === "txt" ? 1 : 8) * 1048576)
+              throw Error("Превышен размер файла");
+            const res = await fetch(
+              "/documents?format=" + encodeURIComponent(kind),
+              {
+                method: "POST",
+                headers: { Authorization: "Bearer " + key },
+                body: file,
+              },
+            );
+            if (!res.ok)
+              throw Error(
+                res.status === 403
+                  ? "Нет прав на запись"
+                  : res.status === 503
+                    ? "Обработчик документов недоступен. Повторите позже."
+                    : "Не удалось прочитать файл",
+              );
+            addDocument(await res.json());
+            done++;
+          } catch (e) {
+            add(el("issues"), "p", file.name + " · " + e.message);
+          }
+          progress.value++;
+        }
+        el("count").textContent = "Документы · " + el("list").children.length;
+        el("file").value = "";
+        el("note").textContent =
+          files.length === 1 && done
+            ? "Документ добавлен."
+            : "Добавлено: " + done + " из " + files.length;
+      } finally {
+        progress.hidden = true;
+        el("file").disabled = false;
+        el("import").disabled = false;
+        el("collection").disabled = el("newSet").querySelector("button").disabled = false;
+      }
+    };
+    el("list").onchange = () => {
+      const n = selected().length;
+      el("offers").disabled = el("report").disabled = n < 2 || n > 20;
+    };
+    el("leave").onclick = () => {
+      controller?.abort();
+      key = "";
+      location.reload();
+    };
+    function display(json) {
+      if (json.reason === "untrusted_text") {
+        reset();
+        el("heading").textContent = "Источник требует проверки";
+        add(el("result"), "p", "В тексте найдена инструкция, которая может исказить ответ. Проверьте оригинал документа или выберите другую подборку.");
+        return;
+      }
+      data = json;
+      el("save").hidden = false;
+      el("heading").textContent =
+        {
+          supported: "Условие договора",
+          same_basket: "Одинаковый состав · по сумме",
+          different_baskets: "Состав или количество различаются",
+          multiple_sources: "Найдено несколько фрагментов",
+          conflict: "Условия расходятся",
+          consistent: "Сроки совпадают",
+          ambiguous: json.evidence?.some(item => item.anchor) ? "Уточните начало отсчёта и тип дней" : "Уточните, в каких днях указан срок",
+          insufficient_evidence: "Недостаточно данных",
+        }[json.status] || "Сводка платежей";
+      if (json.offers) {
+        if (json.differences.length)
+          add(el("result"), "p", "Проверьте позиции: " + json.differences.join(", "));
+        for (const offer of json.offers) {
+          const value = offer.kopecks;
+          add(el("result"), "p", offer.file + " · " + BigInt(value) / 100n + "," +
+              value.padStart(2, "0").slice(-2) + " ₽ с НДС");
+        }
+      }
+      if (json.totals_kopecks)
+        for (const [name, value] of Object.entries(json.totals_kopecks))
+          add(
+            el("result"),
+            "p",
+            name +
+              " · " +
+              BigInt(value) / 100n +
+              "," +
+              value.padStart(2, "0").slice(-2) +
+              " ₽",
+          );
+      if (json.suggestions?.length) {
+        el("heading").textContent = "Уточните условие";
+        add(el("result"), "p", json.reason === "confirm_advance"
+          ? "Первый взнос может отличаться от аванса. Проверить условие об авансе?"
+          : "Гарантия и страхование могут иметь разные сроки. Что проверить?");
+        for (const suggestion of json.suggestions) {
+          const button = add(el("result"), "button", suggestion);
+          button.type = "button";
+          button.className = "plain";
+          button.onclick = () => {
+            el("question").value = suggestion;
+            el("ask").requestSubmit();
+          };
+        }
+      } else if (!json.evidence?.length)
+        add(
+          el("result"),
+          "p",
+          "Уточните проект или условие. Подтверждающих фрагментов недостаточно.",
+        );
+      for (const item of json.evidence || []) {
+        add(
+          el("result"),
+          "p",
+          item.value ??
+            (item.days !== undefined
+              ? (item.duration ?? item.days + " дн.") + (item.basis === "unspecified" ? " (тип дней не указан)" : "") + (item.anchor ? " " + item.anchor : "")
+              : item.project + " · " + item.kopecks + " коп."),
+        );
+        const b = add(el("result"), "button", item.file + " · " + item.locator);
+        b.className = "plain";
+        b.onclick = () =>
+          request(
+            "/source?" +
+              new URLSearchParams({ file: item.file, locator: item.locator }),
+            undefined,
+            (x) => {
+              el("title").textContent = b.textContent;
+              el("text").textContent = x.body;
+              document.querySelector("dialog").showModal();
+            },
+          );
+      }
+    }
+    const recent = [];
+    let deliveryQuestion = null;
+    function remember(question) {
+      const index = recent.indexOf(question);
+      if (index !== -1) recent.splice(index, 1);
+      recent.unshift(question);
+      recent.splice(10);
+      el("recent").replaceChildren();
+      el("history").hidden = false;
+      for (const value of recent) {
+        const button = add(el("recent"), "button", value);
+        button.className = "plain";
+        button.onclick = () => {
+          el("question").value = value;
+          el("question").focus();
+          el("ask").requestSubmit();
+        };
+      }
+    }
+    el("forget").onclick = () => {
+      controller?.abort();
+      deliveryQuestion = null;
+      el("note").textContent = "";
+      recent.length = 0;
+      el("recent").replaceChildren();
+      el("history").hidden = true;
+      el("question").focus();
+    };
+    el("ask").onsubmit = (e) => {
+      e.preventDefault();
+      if (key) {
+        reset();
+        const question = el("question").value.trim();
+        if (!question) {
+          el("note").textContent = "Введите вопрос.";
+          return;
+        }
+        const previous_question = deliveryQuestion;
+        deliveryQuestion = null;
+        request("/ask", { question, previous_question }, (response) => {
+          display(response);
+          if (response.evidence?.some((row) => row.days !== undefined)) {
+            deliveryQuestion = response.follow_up ? previous_question : question;
+            el("note").textContent = "Можно уточнить «В каких днях?» или «С какого момента?»";
+          } else if (response.reason === "missing_anchor" || response.reason === "missing_basis") {
+            deliveryQuestion = previous_question;
+            el("note").textContent = response.reason === "missing_anchor"
+              ? "Начало отсчёта в условии не указано."
+              : "Тип дней в условии не указан.";
+          }
+          if (response.reason === "untrusted_text") {
+            deliveryQuestion = null;
+            return;
+          }
+          if (!response.follow_up && !response.reason?.startsWith("missing_")) remember(question);
+        });
+      }
+    };
+    el("compare").onclick = () => {
+      deliveryQuestion = null;
+      reset();
+      request("/delivery-terms", undefined, display);
+    };
+    el("offers").onclick = () => {
+      deliveryQuestion = null;
+      reset();
+      request("/reports/offers", {files: selected()}, display);
+    };
+    el("report").onclick = () => {
+      deliveryQuestion = null;
+      reset();
+      request("/reports/ledgers", { files: selected() }, display);
+    };
+    el("save").onclick = () => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(
+        new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
+      );
+      a.download = "evidence.json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    };
+  </script>
+</html>

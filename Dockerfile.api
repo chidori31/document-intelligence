@@ -1,0 +1,9 @@
+FROM python:3.13-slim
+WORKDIR /app
+COPY requirements.txt constraints-py313-linux.txt ./
+RUN pip install --no-cache-dir -r requirements.txt -c constraints-py313-linux.txt && pip check
+COPY *.py workspace.html ./
+USER 65534:65534
+ENV PYTHONDONTWRITEBYTECODE=1 DOCUMENT_DB=/index/documents.db
+HEALTHCHECK --interval=10s --timeout=4s --start-period=10s CMD ["python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready',timeout=2).close()"]
+CMD ["python","-m","uvicorn","api:configured_app","--factory","--host","0.0.0.0","--no-access-log"]

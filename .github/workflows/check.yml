@@ -1,0 +1,36 @@
+name: Document evidence checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      RUN_OCR_DOCKER: '1'
+      OCR_TEST_FONT: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r requirements.txt -c constraints-py313-linux.txt ruff==0.16.7
+      - run: python -m pip check
+      - run: ruff check --select F,E9 .
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check types for the API, ingestion, OCR and retrieval
+        run: >-
+          npx --yes pyright@1.1.407 --pythonpath "$(command -v python)"
+          api.py cli.py deadlines.py facts.py index_cache.py isolated.py ledgers.py
+          ocr.py offers.py parser_worker.py privacy.py readers.py saved_sets.py
+          search.py trust.py uploads.py
+      - run: docker build -f Dockerfile.ocr -t document-intelligence-ocr:lab .
+      - run: docker build -f Dockerfile.parser -t document-intelligence-parser:lab .
+      - run: python -m unittest discover -v
+      - run: python evaluate_boundary.py
+      - run: docker build -f Dockerfile.api -t di-query:lab .
+      - run: python query_drill.py

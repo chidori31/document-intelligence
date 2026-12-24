@@ -1,0 +1,22 @@
+services:
+  query:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    image: ${DI_QUERY_IMAGE:-di-query:lab}
+    environment:
+      DOCUMENT_TOKENS: ${DOCUMENT_TOKENS:?supply a JSON token map}
+      DOCUMENT_GRANTS: ${DOCUMENT_GRANTS:?supply explicit grants}
+      DOCUMENT_WRITERS: "[]"
+    volumes:
+      - type: bind
+        source: ${INDEX_DIRECTORY:?supply the absolute index directory}
+        target: /index
+        read_only: true
+        bind:
+          create_host_path: false
+    ports:
+      - "127.0.0.1::8000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]

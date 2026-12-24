@@ -1,0 +1,2 @@
+-r requirements-ranking.txt
+psycopg[binary]==3.3.5
