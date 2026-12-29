@@ -4,6 +4,8 @@
 
 **Which delivery term changed between the contract and its annex?** This local Python project extracts explicit Russian delivery terms and points to their source locations. It uses SQLite FTS5 and deterministic rules. The example runs offline and needs no API keys or model downloads.
 
+**[Compare the contract and annex](https://chidori31.github.io/chidori31/documents/#terms-conflict).** The contract gives the supplier ten working days, the annex gives fifteen. Then [the numbers match](https://chidori31.github.io/chidori31/documents/#terms-ambiguous), but the annex leaves out “working” before “days”. The second pair still needs review. Explore the results from synthetic documents without uploading any files.
+
 ## Reproduce a disagreement
 
 Use Python 3.13 with SQLite FTS5 and a UTF-8 terminal. The two text files are synthetic. From the repository root, run the following commands.
