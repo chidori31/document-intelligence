@@ -1,6 +1,8 @@
 import argparse
 import json
+import re
 import sqlite3
+import unicodedata
 from contextlib import closing
 from pathlib import Path
 
@@ -14,12 +16,51 @@ from search import (
 )
 
 
-def main():
+def code_cell(value: str | None) -> str:
+    """Keep a single literal cell, including pipes and backticks, in a GFM table."""
+    if not value:
+        return "—"
+    text = " ".join(value.split())
+    text = "".join(
+        "�" if unicodedata.category(char) in {"Cc", "Cf"} else char for char in text
+    )
+    fence = "`" * (1 + max((len(run) for run in re.findall(r"`+", text)), default=0))
+    escaped = text.replace("|", r"\|")
+    return f"{fence} {escaped} {fence}"
+
+
+def markdown_report(result: dict) -> str:
+    status = result["status"]
+    lines = ["## Срок поставки", "", f"Статус — `{status}`", ""]
+    if status == "insufficient_evidence":
+        # A partial source can contain unrelated or untrusted document text.
+        if result.get("reason") == "untrusted_text":
+            lines.append("Сравнение остановлено из-за недоверенного текста.")
+        else:
+            lines.append("Для сравнения нужны сроки хотя бы из двух документов.")
+    else:
+        lines += [
+            "| Документ | Позиция | Срок | Начало отсчёта |",
+            "| --- | --- | --- | --- |",
+        ]
+        for item in result["evidence"]:
+            cells = (code_cell(item[key]) for key in ("file", "locator", "duration", "anchor"))
+            lines.append("| " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description="Local document intake and delivery comparison")
     parser.add_argument("--db", type=Path, required=True)
     parser.add_argument("--org", required=True, help="Local operator-selected collection")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("compare")
+    compare = commands.add_parser("compare")
+    compare.add_argument("--format", choices=["json", "markdown"], default="json")
+    compare.add_argument(
+        "--require-consistent",
+        action="store_true",
+        help="Print the report and exit with code 3 unless the status is consistent",
+    )
     add = commands.add_parser("index")
     add.add_argument("file", type=Path)
     add.add_argument("--document-id", required=True)
@@ -33,7 +74,7 @@ def main():
         command.add_argument("--document-id", required=True)
         if action == "show-version":
             command.add_argument("--version", type=int, required=True)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     with closing(sqlite3.connect(args.db)) as db:
         init(db)
         if args.command == "index":
@@ -87,8 +128,15 @@ def main():
         elif args.command == "delete":
             replace_document(db, args.org, args.document_id, [])
         else:
-            print(json.dumps(delivery_terms(db, args.org), ensure_ascii=False))
+            result = delivery_terms(db, args.org)
+            if args.format == "markdown":
+                print(markdown_report(result))
+            else:
+                print(json.dumps(result, ensure_ascii=False))
+            if args.require_consistent and result["status"] != "consistent":
+                return 3
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

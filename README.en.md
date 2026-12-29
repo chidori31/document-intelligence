@@ -1,0 +1,42 @@
+# Document Intelligence
+
+[По-русски](README.md) · [Sample report](examples/report.md) · [Engineering notes (RU)](docs/ENGINEERING.md) · [Checks](https://github.com/chidori31/document-intelligence/actions/workflows/check.yml)
+
+**Which delivery term changed between the contract and its annex?** This local Python project extracts explicit Russian delivery terms and points to their source locations. It uses SQLite FTS5 and deterministic rules. The example runs offline and needs no API keys or model downloads.
+
+## Reproduce a disagreement
+
+Use Python 3.13 with SQLite FTS5 and a UTF-8 terminal. The two text files are synthetic. From the repository root, run the following commands.
+
+```sh
+python cli.py --db demo.db --org demo index examples/contract.txt --document-id contract
+python cli.py --db demo.db --org demo index examples/annex.txt --document-id annex
+python cli.py --db demo.db --org demo compare --format markdown
+```
+
+The result is `conflict`. [Contract line 3](examples/contract.txt#L3) says 10 working days after signing. [Annex line 2](examples/annex.txt#L2) says 15. The [report](examples/report.md) preserves the Russian wording and both line numbers.
+
+Change 15 to 10 in your local copy of the annex and rerun the last two commands. The status becomes `consistent`. Inspect the two versions with `python cli.py --db demo.db --org demo history --document-id annex`.
+
+## Use it in a check
+
+```sh
+python cli.py --db demo.db --org demo compare --require-consistent
+```
+
+The default output is JSON. Add `--format markdown` for a GitHub table. With `--require-consistent`, the command prints the result before exiting with `0` for `consistent` or `3` for any other comparison status. Treat other nonzero codes as command errors.
+
+| Status | Meaning |
+| --- | --- |
+| `consistent` | The extracted terms agree under the comparison rules. |
+| `conflict` | The day counts, explicit day types or start conditions disagree. |
+| `ambiguous` | A detail such as the day type needs clarification. |
+| `insufficient_evidence` | Fewer than two documents have matching terms, or a text safety check blocked the comparison. |
+
+The rules only cover supported phrasings. Review the cited passages and check for missed terms. The local CLI assumes full database access. Its `--org` flag selects a collection. The HTTP API restricts requests by token. JSON can include raw excerpts, and even Markdown can include sensitive IDs and terms. Review output before sharing it or writing it to a build log.
+
+## Beyond plain text
+
+Install `requirements.txt` in a virtual environment for PDF, DOCX, XLSX and the FastAPI workspace. Optional Tesseract OCR handles scans. The [full guide](README.md) covers Docker-based parsing, read permissions, version history and evaluation on synthetic datasets. Keep the lab service local.
+
+Run `python -S -m unittest -v test_cli_report` to exercise the example and both output formats with the standard library. The [CI workflow](.github/workflows/check.yml) includes the full parser and OCR tests.

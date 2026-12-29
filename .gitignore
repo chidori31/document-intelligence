@@ -1,3 +1,14 @@
 __pycache__/
 .venv/
 browser/node_modules/
+.env
+.env.local
+.coverage
+.coverage.*
+.ruff_cache/
+*.db
+*.sqlite
+*.sqlite3
+*.db-*
+*.sqlite-*
+*.sqlite3-*
