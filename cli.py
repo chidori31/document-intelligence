@@ -2,10 +2,10 @@ import argparse
 import json
 import re
 import sqlite3
-import unicodedata
 from contextlib import closing
 from pathlib import Path
 
+from comparison_report import clean_field, html_report, missing_reason
 from readers import passages_from
 from search import (
     delivery_terms,
@@ -20,10 +20,7 @@ def code_cell(value: str | None) -> str:
     """Keep a single literal cell, including pipes and backticks, in a GFM table."""
     if not value:
         return "—"
-    text = " ".join(value.split())
-    text = "".join(
-        "�" if unicodedata.category(char) in {"Cc", "Cf"} else char for char in text
-    )
+    text = clean_field(value)
     fence = "`" * (1 + max((len(run) for run in re.findall(r"`+", text)), default=0))
     escaped = text.replace("|", r"\|")
     return f"{fence} {escaped} {fence}"
@@ -33,16 +30,7 @@ def markdown_report(result: dict) -> str:
     status = result["status"]
     lines = ["## Срок поставки", "", f"Статус — `{status}`", ""]
     if status == "insufficient_evidence":
-        # A partial source can contain unrelated or untrusted document text.
-        if result.get("reason") == "untrusted_text":
-            lines.append("Сравнение остановлено из-за недоверенного текста.")
-        elif result.get("reason") == "incomplete_selection":
-            lines.append(
-                f"Срок найден в {result['matched_documents']} из {result['requested_documents']} "
-                "выбранных документов. Проверьте идентификаторы и текст каждого документа."
-            )
-        else:
-            lines.append("Для сравнения нужны сроки хотя бы из двух документов.")
+        lines.append(missing_reason(result))
     else:
         lines += [
             "| Документ | Позиция | Срок | Начало отсчёта |",
@@ -60,7 +48,10 @@ def main(argv=None):
     parser.add_argument("--org", required=True, help="Local operator-selected collection")
     commands = parser.add_subparsers(dest="command", required=True)
     compare = commands.add_parser("compare")
-    compare.add_argument("--format", choices=["json", "markdown"], default="json")
+    compare.add_argument("--format", choices=["json", "markdown", "html"], default="json")
+    compare.add_argument(
+        "--output", type=Path, help="Create a new UTF-8 report file instead of writing to stdout"
+    )
     compare.add_argument(
         "--document-id",
         action="append",
@@ -152,9 +143,19 @@ def main(argv=None):
                 compare.error("Too many --document-id values for this SQLite build.")
             result = delivery_terms(db, args.org, document_ids=selection)
             if args.format == "markdown":
-                print(markdown_report(result))
+                report = markdown_report(result)
+            elif args.format == "html":
+                report = html_report(result)
             else:
-                print(json.dumps(result, ensure_ascii=False))
+                report = json.dumps(result, ensure_ascii=False)
+            if args.output is None:
+                print(report)
+            else:
+                try:
+                    with args.output.open("x", encoding="utf-8", newline="\n") as out:
+                        out.write(report + "\n")
+                except OSError:
+                    parser.exit(1, "Cannot create report. Choose a new, writable file path.\n")
             if args.require_consistent and result["status"] != "consistent":
                 return 3
     return 0

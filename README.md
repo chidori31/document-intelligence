@@ -24,6 +24,26 @@ python cli.py --db demo.db --org demo compare --format markdown
 В [отчёте](examples/report.md) статус `conflict`. Сверьте
 [строку 3 договора](examples/contract.txt#L3) и [строку 2 приложения](examples/annex.txt#L2).
 
+## Отчёт для печати
+
+[![Договор и приложение в одном отчёте. В строке 3 договора указано 10 рабочих дней, в строке 2 приложения — 15.](docs/report.png)](https://github.com/chidori31/document-intelligence/raw/refs/heads/release/document-intelligence/examples/report.html)
+
+[Скачать учебный HTML](https://github.com/chidori31/document-intelligence/raw/refs/heads/release/document-intelligence/examples/report.html) · [Исходный файл](examples/report.html)
+
+После индексации двух документов создайте такой же отчёт.
+
+```sh
+python cli.py --db demo.db --org demo compare --document-id contract --document-id annex --format html --output terms.html
+```
+
+Откройте `terms.html` в браузере. В двух карточках выделены разные сроки,
+а начало отсчёта у них общее. Нажмите на номер позиции, чтобы выделить карточку.
+Для печати используйте меню браузера. Файл работает без сети и JavaScript.
+
+`--output` создаёт новый файл UTF-8 и отказывается перезаписывать существующий.
+Если файл не удалось создать, код выхода равен `1`. Без этого аргумента результат
+выводится в терминал. Правила одинаковы для HTML, Markdown и JSON.
+
 ## Как выбрать документы для сравнения
 
 В [новой редакции приложения](examples/revised-annex.txt#L3) указано 10 рабочих дней.
@@ -56,12 +76,12 @@ python cli.py --db demo.db --org demo compare --document-id contract --document-
 
 Для скриптов `compare` по умолчанию печатает JSON. Флаг `--require-consistent`
 возвращает код `3` после вывода отчёта для всех статусов, кроме `consistent`.
-Можно сочетать его с `--format markdown`. Совпадение распознанных условий
+Он работает со всеми форматами. Совпадение распознанных условий
 не гарантирует, что парсер нашёл все формулировки в документе.
 
 CLI рассчитан на локального оператора с доступом ко всей базе. `--org`
 выбирает данные для анализа. Права доступа проверяет HTTP API. JSON может
-содержать фрагменты исходного текста. Markdown показывает идентификаторы,
+содержать фрагменты исходного текста. Markdown и HTML содержат идентификаторы,
 сроки и условия. Проверяйте содержимое перед публикацией отчётов и логов CI.
 
 ## Форматы и HTTP API
@@ -201,7 +221,7 @@ POST /reports/ledgers принимает `{"files":["jan","feb"]}`. Сначал
 
 ## Проверки
 
-Для проверки примера достаточно команды `python -S -m unittest -v test_cli_report`.
+Для проверки примера достаточно команды `python -S -m unittest -v test_cli_report test_print_report`.
 Для полного прогона установите зависимости и запустите Docker с Linux-контейнерами.
 В PowerShell из корня проекта выполните следующие команды.
 
