@@ -104,12 +104,16 @@ def search(db, org, terms, *, match_any=False, limit=5):
     """, (org, query, limit)).fetchall()
 
 
-def delivery_terms(db, org):
+def delivery_terms(db, org, *, document_ids: frozenset[str] | None = None):
     # A ranked preview cannot establish agreement across the collection.
-    matches = db.execute(
-        "SELECT file, locator, body FROM passages WHERE org=? AND passages MATCH ? ORDER BY rowid",
-        (org, '"срок" AND "поставки"'),
-    )
+    query = "SELECT file, locator, body FROM passages WHERE org=? AND passages MATCH ?"
+    parameters = [org, '"срок" AND "поставки"']
+    if document_ids is not None:
+        if len(document_ids) < 2:
+            raise ValueError("A comparison needs at least two document IDs")
+        query += " AND file IN (" + ", ".join("?" for _ in document_ids) + ")"
+        parameters.extend(document_ids)
+    matches = db.execute(query + " ORDER BY rowid", parameters)
     rows = []
     evidence = []
     pattern = re.compile(DELIVERY, re.IGNORECASE)
@@ -120,7 +124,17 @@ def delivery_terms(db, org):
             rows.append((file, locator, body))
         for number in pattern.finditer(body):
             evidence.append({"file": file, "locator": locator, **delivery_details(number)})
-    if len({item["file"] for item in evidence}) < 2:
+    matched = {item["file"] for item in evidence}
+    if document_ids is not None and matched != document_ids:
+        # Two matching documents cannot vouch for a missing third one.
+        return {
+            "status": "insufficient_evidence",
+            "reason": "incomplete_selection",
+            "requested_documents": len(document_ids),
+            "matched_documents": len(matched),
+            "sources": [],
+        }
+    if len(matched) < 2:
         return {"status": "insufficient_evidence", "sources": rows}
     return {"status": compare_terms(evidence), "evidence": evidence}
 

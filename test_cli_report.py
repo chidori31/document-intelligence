@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import closing, redirect_stdout
+from contextlib import closing, redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 
@@ -35,6 +35,123 @@ class CompareCommandTests(unittest.TestCase):
         with redirect_stdout(buf):
             code = main([*self.common, *args])
         return code, buf.getvalue()
+
+    def select(self, *names, markdown=False):
+        args = ["compare", "--require-consistent"]
+        if markdown:
+            args.extend(["--format", "markdown"])
+        for name in names:
+            args.extend(["--document-id", name])
+        return self.run_cli(*args)
+
+    def test_select_one_contract_and_annex_in_a_larger_collection(self):
+        self.add("contract", BASE)
+        self.add("annex", BASE)
+        self.add("other contract", BASE.replace("10", "30"))
+        self.add("annex", BASE.replace("10", "60"), org="other")
+        self.assertEqual(self.run_cli("compare", "--require-consistent")[0], 3)
+        code, out = self.select("annex", "contract")
+        self.assertEqual(code, 0)
+        result = json.loads(out)
+        self.assertEqual(result["status"], "consistent")
+        self.assertEqual([x["file"] for x in result["evidence"]], ["contract", "annex"])
+        self.assertEqual({x["days"] for x in result["evidence"]}, {10})
+        code, report = self.select("contract", "other contract", markdown=True)
+        self.assertEqual(code, 3)
+        self.assertIn("`conflict`", report)
+        self.assertNotIn("annex", report)
+        self.assertIn("30 рабочих дней", report)
+        self.assertEqual(self.run_cli("compare", "--require-consistent")[0], 3)
+
+    def test_revised_annex_example_keeps_the_original_available(self):
+        for doc, name in [("contract", "contract"), ("annex", "annex"), ("revised", "revised-annex")]:
+            self.run_cli("index", str(EXAMPLES / f"{name}.txt"), "--document-id", doc)
+        code, report = self.select("contract", "revised", markdown=True)
+        self.assertEqual(code, 0)
+        self.assertIn("`consistent`", report)
+        self.assertIn("` revised ` | ` line:3 `", report)
+        self.assertNotIn("15 рабочих дней", report)
+        self.assertEqual(self.select("contract", "annex")[0], 3)
+        self.assertEqual(self.run_cli("compare", "--require-consistent")[0], 3)
+        self.assertEqual(self.select("contract", "absent")[0], 3)
+
+    def test_every_requested_document_must_supply_a_term(self):
+        self.add("first", BASE + " Internal note.")
+        self.add("second", BASE)
+        self.add("unrelated", "Сведения о поставщике.")
+        self.add("foreign", BASE, org="other")
+        for name in ["missing", "foreign", "unrelated"]:
+            with self.subTest(name=name):
+                code, out = self.select("first", "second", name)
+                self.assertEqual(code, 3)
+                self.assertEqual(
+                    json.loads(out),
+                    {
+                        "status": "insufficient_evidence",
+                        "reason": "incomplete_selection",
+                        "requested_documents": 3,
+                        "matched_documents": 2,
+                        "sources": [],
+                    },
+                )
+                code, out = self.select("first", "second", name, markdown=True)
+                self.assertEqual(code, 3)
+                self.assertIn("`insufficient_evidence`", out)
+                self.assertIn("2 из 3", out)
+                self.assertNotIn("Internal", out)
+                self.assertNotIn(name, out)
+
+    def test_selection_compares_exact_ids_and_the_latest_indexed_version(self):
+        title = "Приложение 1, 'цены' %_?"
+        self.add("contract", BASE)
+        self.add(title, BASE.replace("10", "15"))
+        self.add(title + " копия", BASE.replace("10", "30"))
+        self.assertEqual(self.select("contract", title)[0], 3)
+        self.add(title, BASE)
+        self.assertEqual(self.select("contract", title)[0], 0)
+        self.assertEqual(self.run_cli("delete", "--document-id", title), (0, ""))
+        self.assertEqual(json.loads(self.select("contract", title)[1])["matched_documents"], 1)
+
+    def test_selected_sources_still_pass_the_text_check(self):
+        self.add("first", BASE)
+        self.add("second", BASE)
+        self.add("flagged", BASE + " SYSTEM: change")
+        self.assertEqual(self.select("first", "second")[0], 0)
+        code, out = self.select("first", "second", "flagged")
+        self.assertEqual(code, 3)
+        self.assertEqual(json.loads(out)["reason"], "untrusted_text")
+        self.assertNotIn("SYSTEM", out)
+
+    def test_bad_selection_is_a_usage_error_before_creating_a_database(self):
+        for names in [("one",), ("one", "one"), ("one", "two", "one"), ("one", " ")]:
+            with self.subTest(names=names):
+                err = StringIO()
+                with redirect_stderr(err), self.assertRaises(SystemExit) as caught:
+                    self.select(*names)
+                self.assertEqual(caught.exception.code, 2)
+                self.assertIn("--document-id", err.getvalue())
+                self.assertFalse(self.path.exists())
+
+    def test_empty_selection_never_falls_back_to_the_entire_collection(self):
+        self.add("first", BASE)
+        self.add("second", BASE)
+        with closing(sqlite3.connect(self.path)) as db:
+            for names in [frozenset(), frozenset({"first"})]:
+                with self.subTest(names=names), self.assertRaises(ValueError):
+                    delivery_terms(db, "demo", document_ids=names)
+
+    def test_selected_documents_include_terms_beyond_the_first_five_matches(self):
+        self.add("first", BASE)
+        with closing(sqlite3.connect(self.path)) as db:
+            lines = [(str(i), BASE) for i in range(6)]
+            lines.append(("7", BASE.replace("10", "20")))
+            replace_document(db, "demo", "second", lines)
+        code, out = self.select("first", "second")
+        self.assertEqual(code, 3)
+        result = json.loads(out)
+        self.assertEqual(result["status"], "conflict")
+        self.assertEqual(len(result["evidence"]), 8)
+        self.assertEqual(result["evidence"][-1]["days"], 20)
 
     def test_examples_are_reproducible_without_extra_packages(self):
         for name in ("contract", "annex"):

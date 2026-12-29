@@ -18,7 +18,20 @@ python cli.py --db demo.db --org demo compare --format markdown
 
 The result is `conflict`. [Contract line 3](examples/contract.txt#L3) says 10 working days after signing. [Annex line 2](examples/annex.txt#L2) says 15. The [report](examples/report.md) preserves the Russian wording and both line numbers.
 
-Change 15 to 10 in your local copy of the annex and rerun the last two commands. The status becomes `consistent`. Inspect the two versions with `python cli.py --db demo.db --org demo history --document-id annex`.
+## Compare a specific pair
+
+The [revised annex](examples/revised-annex.txt#L3) says 10 working days. Index it under a new ID so the old annex remains available for comparison.
+
+```sh
+python cli.py --db demo.db --org demo index examples/revised-annex.txt --document-id revised
+python cli.py --db demo.db --org demo compare --document-id contract --document-id revised --format markdown --require-consistent
+```
+
+The selected pair is `consistent`. The collection still reports `conflict` because the original annex says 15 days. Repeat `--document-id` once for each document, using at least two distinct IDs. The comparison uses the latest indexed version of each ID in the selected collection.
+
+Try replacing `revised` with `absent`. Only one of the two documents supplies a term. The command prints `insufficient_evidence` and exits with code `3`. JSON reports `incomplete_selection` with the requested and matched document counts. Two matching documents cannot silently pass a check that requested three.
+
+To keep a version history under one ID, index the revised file as `annex` instead. Inspect both versions with `python cli.py --db demo.db --org demo history --document-id annex`.
 
 ## Use it in a check
 
@@ -33,7 +46,7 @@ The default output is JSON. Add `--format markdown` for a GitHub table. With `--
 | `consistent` | The extracted terms agree under the comparison rules. |
 | `conflict` | The day counts, explicit day types or start conditions disagree. |
 | `ambiguous` | A detail such as the day type needs clarification. |
-| `insufficient_evidence` | Fewer than two documents have matching terms, or a text safety check blocked the comparison. |
+| `insufficient_evidence` | Too few documents supply terms, a selected document lacks evidence, or a text safety check blocked the comparison. |
 
 The rules only cover supported phrasings. Review the cited passages and check for missed terms. The local CLI assumes full database access. Its `--org` flag selects a collection. The HTTP API restricts requests by token. JSON can include raw excerpts, and even Markdown can include sensitive IDs and terms. Review output before sharing it or writing it to a build log.
 

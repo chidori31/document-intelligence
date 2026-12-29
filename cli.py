@@ -36,6 +36,11 @@ def markdown_report(result: dict) -> str:
         # A partial source can contain unrelated or untrusted document text.
         if result.get("reason") == "untrusted_text":
             lines.append("Сравнение остановлено из-за недоверенного текста.")
+        elif result.get("reason") == "incomplete_selection":
+            lines.append(
+                f"Срок найден в {result['matched_documents']} из {result['requested_documents']} "
+                "выбранных документов. Проверьте идентификаторы и текст каждого документа."
+            )
         else:
             lines.append("Для сравнения нужны сроки хотя бы из двух документов.")
     else:
@@ -57,6 +62,12 @@ def main(argv=None):
     compare = commands.add_parser("compare")
     compare.add_argument("--format", choices=["json", "markdown"], default="json")
     compare.add_argument(
+        "--document-id",
+        action="append",
+        metavar="ID",
+        help="Repeat for each document to compare. Every selected document must supply a term.",
+    )
+    compare.add_argument(
         "--require-consistent",
         action="store_true",
         help="Print the report and exit with code 3 unless the status is consistent",
@@ -75,6 +86,15 @@ def main(argv=None):
         if action == "show-version":
             command.add_argument("--version", type=int, required=True)
     args = parser.parse_args(argv)
+    selection = None
+    if args.command == "compare" and args.document_id is not None:
+        selection = frozenset(args.document_id)
+        if len(selection) < 2 or len(selection) != len(args.document_id) or any(
+            not name.strip() for name in selection
+        ):
+            compare.error(
+                "Supply --document-id once per document with at least two distinct, nonblank IDs."
+            )
     with closing(sqlite3.connect(args.db)) as db:
         init(db)
         if args.command == "index":
@@ -128,7 +148,9 @@ def main(argv=None):
         elif args.command == "delete":
             replace_document(db, args.org, args.document_id, [])
         else:
-            result = delivery_terms(db, args.org)
+            if selection and len(selection) + 2 > db.getlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER):
+                compare.error("Too many --document-id values for this SQLite build.")
+            result = delivery_terms(db, args.org, document_ids=selection)
             if args.format == "markdown":
                 print(markdown_report(result))
             else:
