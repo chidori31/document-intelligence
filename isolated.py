@@ -4,7 +4,7 @@ import json
 import os
 import subprocess
 from tempfile import TemporaryFile
-from threading import BoundedSemaphore, Timer
+from threading import BoundedSemaphore, Event, Timer
 from uuid import uuid4
 
 from uploads import FORMATS
@@ -25,7 +25,14 @@ def run_bounded(cmd, raw, timeout):
         source.write(raw)
         source.seek(0)
         with subprocess.Popen(cmd, stdin=source, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
-            deadline = Timer(timeout, proc.kill)
+            expired = Event()
+
+            def terminate():
+                # The reader can observe EOF as soon as the process is killed.
+                expired.set()
+                proc.kill()
+
+            deadline = Timer(timeout, terminate)
             deadline.start()
             try:
                 if proc.stdout is None:
@@ -35,7 +42,7 @@ def run_bounded(cmd, raw, timeout):
                     proc.kill()
                     raise ParserUnavailable("Oversized parser response")
                 proc.wait()
-                if deadline.finished.is_set():
+                if expired.is_set():
                     raise ParserUnavailable("Parser timeout")
                 return subprocess.CompletedProcess(cmd, proc.returncode, reply)
             finally:

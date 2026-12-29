@@ -1,15 +1,17 @@
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import closing
 from pathlib import Path
+from threading import Event, Timer
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
 from api import create_app
-from isolated import ParserUnavailable, parse_upload
+from isolated import ParserUnavailable, parse_upload, run_bounded
 from search import init
 
 
@@ -41,13 +43,52 @@ class IsolationTests(unittest.TestCase):
                 self.assertEqual(client.get("/documents").json(), [])
 
     def test_real_timeout_then_recovery(self):
-        with self.assertRaises(ParserUnavailable):
-            parse_upload(b"data", "txt", timeout=0.15)
+        # A warm runner can parse four bytes in under 150 ms. Use a slow
+        # worker in the same disposable container with all runtime limits.
+        def slow_worker(command, raw, timeout):
+            image = command.index("document-intelligence-parser:lab")
+            return run_bounded(
+                [
+                    *command[:image],
+                    "--entrypoint=python",
+                    command[image],
+                    "-B",
+                    "-c",
+                    "import time; time.sleep(20)",
+                ],
+                raw,
+                timeout,
+            )
+
+        with patch("isolated.run_bounded", side_effect=slow_worker):
+            with self.assertRaisesRegex(ParserUnavailable, "Parser timeout"):
+                parse_upload(b"data", "txt", timeout=1)
         self.assertEqual(parse_upload(b"recovered", "txt"), [["line:1", "recovered"]])
 
-    def test_isolated_cli(self):
-        import sys
+    def test_timeout_is_recorded_before_timer_thread_returns(self):
+        # Reaping the killed process can happen before Timer marks itself finished.
+        release = Event()
+        threads = []
 
+        def held_timer(seconds, callback):
+            def fire():
+                callback()
+                release.wait(5)
+
+            thread = Timer(seconds, fire)
+            threads.append(thread)
+            return thread
+
+        try:
+            with patch("isolated.Timer", held_timer):
+                with self.assertRaisesRegex(ParserUnavailable, "Parser timeout"):
+                    run_bounded([sys.executable, "-c", "import time; time.sleep(20)"], b"", 0.1)
+        finally:
+            release.set()
+            for thread in threads:
+                thread.join(5)
+
+    def test_isolated_cli(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             file = root / "file.txt"
@@ -72,9 +113,5 @@ class IsolationTests(unittest.TestCase):
                 self.assertEqual(db.execute("select body from passages").fetchall(), [("test",)])
 
     def test_bounded_output(self):
-        import sys
-
-        from isolated import run_bounded
-
         with patch("isolated.MAX_REPLY", 128), self.assertRaises(ParserUnavailable):
             run_bounded([sys.executable, "-c", "print('x'*5000)"], b"", 5)
